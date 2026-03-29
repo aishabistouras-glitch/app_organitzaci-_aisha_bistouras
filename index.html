@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PackSmart - Prepara la teva maleta</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons Library -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            /* Fons no blanc: Degradat blau suau a gris */
+            background: linear-gradient(135deg, #e0e7ff 0%, #f1f5f9 100%);
+            min-height: 100vh;
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .checklist-item:active {
+            transform: scale(0.98);
+        }
+
+        input[type="date"]::-webkit-calendar-picker-indicator {
+            cursor: pointer;
+            filter: invert(0.5);
+        }
+    </style>
+</head>
+<body class="pb-24">
+
+    <!-- Header -->
+    <header class="bg-white/80 backdrop-blur-md border-b border-slate-200 py-6 px-4 text-center sticky top-0 z-30 shadow-sm">
+        <h1 class="text-3xl font-bold text-blue-600 flex items-center justify-center gap-2">
+            <i data-lucide="plane" class="w-8 h-8"></i> PackSmart
+        </h1>
+        <p class="text-slate-500 mt-1 italic">El teu viatge comença sense oblits.</p>
+    </header>
+
+    <main class="max-w-md mx-auto p-4 mt-6" id="app">
+        <!-- El contingut es genera via JavaScript -->
+    </main>
+
+    <!-- Progress Bar Flotant -->
+    <div id="progress-container" class="fixed bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-md bg-white p-4 rounded-3xl shadow-2xl border border-slate-100 flex items-center gap-4 z-40 hidden">
+        <div class="flex-1 bg-slate-100 h-3 rounded-full overflow-hidden">
+            <div id="progress-bar" class="bg-green-500 h-full transition-all duration-700 ease-out" style="width: 0%"></div>
+        </div>
+        <span id="progress-text" class="text-xs font-bold text-slate-600 whitespace-nowrap bg-slate-50 px-2 py-1 rounded-lg border border-slate-100">
+            0 / 0 ítems
+        </span>
+    </div>
+
+    <script>
+        // --- Estats de l'aplicació ---
+        let viatgeActiu = JSON.parse(localStorage.getItem('packsmart_viatge')) || null;
+        let items = JSON.parse(localStorage.getItem('packsmart_items')) || [];
+
+        const appContainer = document.getElementById('app');
+        const progressContainer = document.getElementById('progress-container');
+
+        // --- Inicialització ---
+        function init() {
+            render();
+            lucide.createIcons();
+        }
+
+        // --- Funcions de gestió ---
+        function guardarDades() {
+            localStorage.setItem('packsmart_viatge', JSON.stringify(viatgeActiu));
+            localStorage.setItem('packsmart_items', JSON.stringify(items));
+            actualitzarProgres();
+        }
+
+        function generarLlista(e) {
+            e.preventDefault();
+            const desti = document.getElementById('input-desti').value;
+            const dataInici = document.getElementById('input-inici').value;
+            const dataFi = document.getElementById('input-fi').value;
+
+            const mes = new Date(dataInici).getMonth();
+            let climaSugerit = 'moderat';
+            if ([11, 0, 1].includes(mes)) climaSugerit = 'fred';
+            if ([5, 6, 7].includes(mes)) climaSugerit = 'calor';
+
+            viatgeActiu = { desti, dataInici, dataFi, clima: climaSugerit };
+
+            // Llista base
+            items = [
+                { id: 1, nom: 'Passaport o DNI', categoria: 'Documentació', completat: false },
+                { id: 2, nom: 'Bitllets de transport', categoria: 'Documentació', completat: false },
+                { id: 3, nom: 'Carregador del mòbil', categoria: 'Electrònica', completat: false },
+                { id: 4, nom: 'Raspall de dents', categoria: 'Higiene', completat: false },
+                { id: 5, nom: 'Roba interior suficient', categoria: 'Roba', completat: false }
+            ];
+
+            if (climaSugerit === 'fred') {
+                items.push({ id: 6, nom: 'Jaqueta d\'abric', categoria: 'Roba', completat: false }, { id: 7, nom: 'Guants i bufanda', categoria: 'Roba', completat: false });
+            } else if (climaSugerit === 'calor') {
+                items.push({ id: 6, nom: 'Banyador', categoria: 'Roba', completat: false }, { id: 7, nom: 'Crema solar', categoria: 'Higiene', completat: false });
+            }
+
+            if (desti.toLowerCase().includes('londres') || Math.random() > 0.7) {
+                items.push({ id: 20, nom: 'Paraigua o impermeable', categoria: 'Roba', completat: false });
+            }
+
+            guardarDades();
+            render();
+        }
+
+        function toggleItem(id) {
+            items = items.map(item => item.id === id ? { ...item, completat: !item.completat } : item);
+            guardarDades();
+            render();
+        }
+
+        function addItem(e) {
+            e.preventDefault();
+            const input = document.getElementById('new-item-input');
+            if (!input.value.trim()) return;
+            items.push({
+                id: Date.now(),
+                nom: input.value,
+                categoria: 'Personalitzat',
+                completat: false
+            });
+            input.value = '';
+            guardarDades();
+            render();
+        }
+
+        function borrarViatge() {
+            if (confirm('Vols esborrar la llista actual?')) {
+                viatgeActiu = null;
+                items = [];
+                localStorage.clear();
+                render();
+            }
+        }
+
+        function actualitzarProgres() {
+            if (!viatgeActiu || items.length === 0) {
+                progressContainer.classList.add('hidden');
+                return;
+            }
+            progressContainer.classList.remove('hidden');
+            const completats = items.filter(i => i.completat).length;
+            const percentatge = (completats / items.length) * 100;
+            document.getElementById('progress-bar').style.width = percentatge + '%';
+            document.getElementById('progress-text').innerText = `${completats} / ${items.length} ítems`;
+        }
+
+        // --- Renderització de la UI ---
+        function render() {
+            if (!viatgeActiu) {
+                appContainer.innerHTML = `
+                    <div class="bg-white rounded-3xl p-8 shadow-xl border border-slate-100">
+                        <h2 class="text-xl font-semibold mb-6 text-center text-slate-700 font-bold">Prepara la teva maleta</h2>
+                        <form onsubmit="generarLlista(event)" class="space-y-5">
+                            <div class="space-y-2">
+                                <label class="text-sm font-medium text-slate-600 flex items-center gap-2">
+                                    <i data-lucide="map-pin" class="w-4 h-4 text-blue-500"></i> Destí
+                                </label>
+                                <input type="text" id="input-desti" required placeholder="Ex: Roma, París, Eivissa..." 
+                                    class="w-full p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-400 focus:outline-none transition-all">
+                            </div>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div class="space-y-2">
+                                    <label class="text-sm font-medium text-slate-600 flex items-center gap-2">
+                                        <i data-lucide="calendar" class="w-4 h-4 text-blue-500"></i> Inici
+                                    </label>
+                                    <input type="date" id="input-inici" required class="w-full p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-400 focus:outline-none transition-all">
+                                </div>
+                                <div class="space-y-2">
+                                    <label class="text-sm font-medium text-slate-600 flex items-center gap-2">
+                                        <i data-lucide="calendar" class="w-4 h-4 text-blue-500"></i> Final
+                                    </label>
+                                    <input type="date" id="input-fi" required class="w-full p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-400 focus:outline-none transition-all">
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-2xl shadow-lg transition-all active:scale-95 mt-4">
+                                Generar llista intel·ligent
+                            </button>
+                        </form>
+                    </div>
+                `;
+            } else {
+                const categories = [...new Set(items.map(i => i.categoria))];
+                let categoriesHTML = categories.map(cat => `
+                    <div class="mt-6 space-y-3">
+                        <h3 class="font-bold text-slate-500 text-xs uppercase tracking-widest ml-2 flex items-center gap-2">
+                            ${cat}
+                        </h3>
+                        <div class="bg-white rounded-2xl shadow-sm border border-slate-100 divide-y divide-slate-50 overflow-hidden">
+                            ${items.filter(i => i.categoria === cat).map(item => `
+                                <div onclick="toggleItem(${item.id})" class="flex items-center gap-3 p-4 cursor-pointer hover:bg-blue-50/50 transition-colors checklist-item">
+                                    <i data-lucide="${item.completat ? 'check-circle-2' : 'circle'}" class="w-6 h-6 ${item.completat ? 'text-green-500' : 'text-slate-300'}"></i>
+                                    <span class="${item.completat ? 'line-through text-slate-400' : 'text-slate-700 font-medium'}">${item.nom}</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `).join('');
+
+                appContainer.innerHTML = `
+                    <div class="space-y-6">
+                        <div class="bg-blue-600 rounded-3xl p-6 text-white shadow-lg relative overflow-hidden">
+                            <div class="relative z-10">
+                                <div class="flex justify-between items-start">
+                                    <div>
+                                        <h2 class="text-2xl font-bold">${viatgeActiu.desti}</h2>
+                                        <p class="opacity-90 flex items-center gap-2 mt-1 text-sm">
+                                            <i data-lucide="calendar" class="w-4 h-4"></i> 
+                                            ${new Date(viatgeActiu.dataInici).toLocaleDateString('ca-ES')} - ${new Date(viatgeActiu.dataFi).toLocaleDateString('ca-ES')}
+                                        </p>
+                                    </div>
+                                    <button onclick="borrarViatge()" class="bg-white/20 p-2 rounded-full hover:bg-red-500 transition-colors">
+                                        <i data-lucide="trash-2" class="w-5 h-5"></i>
+                                    </button>
+                                </div>
+                                <div class="mt-4 flex items-center gap-2 bg-white/10 w-fit px-4 py-2 rounded-full border border-white/20 text-sm">
+                                    <i data-lucide="${viatgeActiu.clima === 'fred' ? 'thermometer-snowflake' : (viatgeActiu.clima === 'calor' ? 'sun' : 'cloud-rain')}" class="w-4 h-4"></i>
+                                    ${viatgeActiu.clima === 'fred' ? 'Clima Fred' : (viatgeActiu.clima === 'calor' ? 'Clima Calor' : 'Temps Variable')}
+                                </div>
+                            </div>
+                        </div>
+
+                        <form onsubmit="addItem(event)" class="flex gap-2">
+                            <input type="text" id="new-item-input" placeholder="Afegir objecte..." class="flex-1 p-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-400 shadow-sm">
+                            <button type="submit" class="bg-blue-600 text-white p-3 rounded-xl hover:bg-blue-700 transition-all shadow-md active:scale-90">
+                                <i data-lucide="plus"></i>
+                            </button>
+                        </form>
+
+                        ${categoriesHTML}
+                    </div>
+                `;
+            }
+            lucide.createIcons();
+            actualitzarProgres();
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
